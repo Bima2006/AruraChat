@@ -3,13 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LoopChat Messenger - Realtime</title>
+    <title>LoopChat Messenger - Premium Realtime Web App</title>
     
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
+            theme: {
+                extend: {
+                    animation: {
+                        'slide-in-right': 'slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'fade-in': 'fadeIn 0.2s ease-out forwards',
+                        'bounce-slow': 'bounce 2s infinite'
+                    },
+                    keyframes: {
+                        slideInRight: {
+                            '0%': { transform: 'translateX(100%)' },
+                            '100%': { transform: 'translateX(0)' }
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.98)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' }
+                        }
+                    }
+                }
+            }
         }
     </script>
     
@@ -33,15 +52,15 @@
             background: transparent;
         }
         ::-webkit-scrollbar-thumb {
-            background: rgba(156, 163, 175, 0.3);
+            background: rgba(156, 163, 175, 0.25);
             border-radius: 9999px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: rgba(156, 163, 175, 0.5);
+            background: rgba(156, 163, 175, 0.45);
         }
     </style>
 </head>
-<body class="bg-slate-950 text-white font-sans antialiased h-screen overflow-hidden">
+<body class="bg-slate-950 text-white font-sans antialiased h-screen overflow-hidden select-none">
     <div id="root" class="h-full w-full"></div>
 
     <!-- Firebase SDK Imports (v11.6.1 Compatibility - Rule 1 & Rule 3) -->
@@ -63,7 +82,7 @@
             onSnapshot 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // Real Firebase Configuration provided by the user
+        // Real Firebase Configuration
         const firebaseConfig = {
             apiKey: "AIzaSyC8dDVrtyDFUAje8swbvZYnI1iwn-eqt9E",
             authDomain: "mychat-f065a.firebaseapp.com",
@@ -76,9 +95,9 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
-        const appId = 'mychat-production'; // Static App ID to keep collections separated securely (Rule 1)
+        const appId = 'mychat-production'; // Static separation ID (Rule 1)
 
-        // Predefined Avatar URLs
+        // Predefined Avatars
         const AVATARS = [
             "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
@@ -88,13 +107,13 @@
             "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80"
         ];
 
-        // Wallpapers for Chat Screen background
+        // Custom Chat wallpapers
         const WALLPAPERS = [
-            { id: 'classic', name: 'Teal WhatsApp', class: 'bg-teal-900/10 dark:bg-emerald-950/20' },
-            { id: 'dark-mesh', name: 'Midnight Blue', class: 'bg-slate-900' },
+            { id: 'classic', name: 'Emerald Mesh', class: 'bg-teal-950/10 dark:bg-emerald-950/20' },
+            { id: 'dark-mesh', name: 'Midnight Mesh', class: 'bg-slate-900' },
             { id: 'lavender', name: 'Sweet Lavender', class: 'bg-purple-900/10 dark:bg-purple-950/20' },
             { id: 'sunset', name: 'Warm Sunset', class: 'bg-amber-500/10 dark:bg-amber-950/20' },
-            { id: 'neutral', name: 'Clean Gray', class: 'bg-zinc-100 dark:bg-zinc-900' }
+            { id: 'neutral', name: 'Clean Minimal', class: 'bg-zinc-100 dark:bg-zinc-900' }
         ];
 
         const { useState, useEffect, useRef, useMemo } = React;
@@ -104,20 +123,20 @@
             const [profile, setProfile] = useState(null);
             const [loading, setLoading] = useState(true);
 
-            // Auth Screen States
-            const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+            // Auth Screen
+            const [authMode, setAuthMode] = useState('login');
             const [email, setEmail] = useState('');
             const [password, setPassword] = useState('');
             const [authError, setAuthError] = useState('');
 
-            // Profile Reg State
+            // Profile Wizard
             const [displayName, setDisplayName] = useState('');
             const [username, setUsername] = useState('');
             const [avatarUrl, setAvatarUrl] = useState(AVATARS[0]);
             const [customAvatar, setCustomAvatar] = useState('');
             const [regError, setRegError] = useState('');
 
-            // Data Lists
+            // Realtime Synchronized Lists
             const [allUsers, setAllUsers] = useState([]);
             const [messages, setMessages] = useState([]);
             const [contacts, setContacts] = useState([]);
@@ -129,35 +148,54 @@
             const [currentWallpaper, setCurrentWallpaper] = useState('classic');
             const [showSettings, setShowSettings] = useState(false);
             const [showAddFriend, setShowAddFriend] = useState(false);
+            const [showFriendProfile, setShowFriendProfile] = useState(false);
             const [toastMsg, setToastMsg] = useState(null);
+            
+            // Search filters
             const [searchQuery, setSearchQuery] = useState('');
             const [friendSearchQuery, setFriendSearchQuery] = useState('');
+            const [msgSearchOpen, setMsgSearchOpen] = useState(false);
+            const [msgSearchQuery, setMsgSearchQuery] = useState('');
 
-            // Message Inputs
+            // Edit Profile inputs inside Settings
+            const [editDisplayName, setEditDisplayName] = useState('');
+            const [editBio, setEditBio] = useState('');
+            const [editAvatar, setEditAvatar] = useState('');
+
+            // Message / Input values
             const [inputText, setInputText] = useState('');
             const [imageUrl, setImageUrl] = useState('');
             const [showImageInput, setShowImageInput] = useState(false);
 
             const messagesEndRef = useRef(null);
+            const typingTimeoutRef = useRef(null);
 
             const triggerToast = (msg) => {
                 setToastMsg(msg);
                 setTimeout(() => setToastMsg(null), 4000);
             };
 
+            // Re-initialize Lucide Icons whenever dynamic elements render
+            useEffect(() => {
+                if (typeof lucide !== 'undefined') {
+                    lucide.createIcons();
+                }
+            });
+
             // Online/Offline status updater helper
-            const updateOnlineStatus = async (isOnline) => {
+            const updateOnlineStatus = async (isOnline, extraData = {}) => {
                 if (!auth.currentUser) return;
                 const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', auth.currentUser.uid);
                 try {
                     await updateDoc(userDocRef, {
                         isOnline: isOnline,
-                        lastSeen: new Date().toISOString()
+                        lastSeen: new Date().toISOString(),
+                        ...extraData
                     });
                 } catch (e) {}
             };
 
-            // Auth State Observer (Rule 3: Auth Before Queries)
+            // Auth observer (Rule 3)
             useEffect(() => {
                 const unsub = onAuthStateChanged(auth, (firebaseUser) => {
                     setUser(firebaseUser);
@@ -183,6 +221,9 @@
                     const me = list.find(u => u.uid === user.uid);
                     if (me) {
                         setProfile(me);
+                        setEditDisplayName(me.displayName || '');
+                        setEditBio(me.bio || 'Using LoopChat!');
+                        setEditAvatar(me.avatarUrl || '');
                     }
                     setLoading(false);
                 }, (err) => {
@@ -225,6 +266,23 @@
             useEffect(() => {
                 messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
             }, [messages, activeChat]);
+
+            // Typing feedback handler
+            const handleTextInputChange = (e) => {
+                setInputText(e.target.value);
+                if (!user || !activeChat) return;
+
+                // Mark as typing
+                updateOnlineStatus(true, { typingTo: activeChat.uid });
+
+                // Clear previous timeout
+                if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+                // Stop typing indication after 1.5 seconds of silence
+                typingTimeoutRef.current = setTimeout(() => {
+                    updateOnlineStatus(true, { typingTo: null });
+                }, 1500);
+            };
 
             // Email Login Process
             const handleEmailLogin = async (e) => {
@@ -294,12 +352,34 @@
                         avatarUrl: finalAvatar,
                         isOnline: true,
                         lastSeen: new Date().toISOString(),
-                        bio: "Using LoopChat Messenger!",
+                        bio: "Hey there! I am using LoopChat Messenger.",
+                        typingTo: null,
                         createdAt: new Date().toISOString()
                     });
                     triggerToast("Profile created successfully!");
                 } catch (e) {
                     setRegError("Firestore registration failed. Please try again.");
+                }
+            };
+
+            // Update User Profile Settings directly (Editable Bio / Name)
+            const handleSaveProfileSettings = async (e) => {
+                e.preventDefault();
+                if (!editDisplayName.trim()) {
+                    triggerToast("Display Name cannot be empty.");
+                    return;
+                }
+                try {
+                    const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', user.uid);
+                    await updateDoc(userDocRef, {
+                        displayName: editDisplayName.trim(),
+                        bio: editBio.trim() || "Hey there! I am using LoopChat.",
+                        avatarUrl: editAvatar.trim() || profile.avatarUrl
+                    });
+                    triggerToast("Profile settings updated successfully!");
+                    setShowSettings(false);
+                } catch (e) {
+                    triggerToast("Failed to save settings.");
                 }
             };
 
@@ -309,6 +389,7 @@
                 return contacts.find(c => c.id === composite);
             };
 
+            // Connect & Add Friend by Username search
             const handleAddFriend = async (other) => {
                 const composite = [user.uid, other.uid].sort().join('_');
                 try {
@@ -323,6 +404,7 @@
                 } catch(e) {}
             };
 
+            // Toggle Block / Unblock friends
             const handleToggleBlock = async (otherUid) => {
                 const composite = [user.uid, otherUid].sort().join('_');
                 const rel = getRelationship(otherUid);
@@ -347,12 +429,18 @@
                 });
             }, [allUsers, contacts, user, profile]);
 
+            // Live messages local filter for keyword search
             const activeMessages = useMemo(() => {
                 if (!user || !activeChat) return [];
-                return messages
+                const ms = messages
                     .filter(m => (m.senderId === user.uid && m.receiverId === activeChat.uid) || (m.senderId === activeChat.uid && m.receiverId === user.uid))
                     .sort((a, b) => a.timestamp - b.timestamp);
-            }, [messages, activeChat, user]);
+
+                if (msgSearchQuery.trim()) {
+                    return ms.filter(m => m.text && m.text.toLowerCase().includes(msgSearchQuery.toLowerCase()));
+                }
+                return ms;
+            }, [messages, activeChat, user, msgSearchQuery]);
 
             const getLastMessageInfo = (friendId) => {
                 const ms = messages.filter(m => (m.senderId === user.uid && m.receiverId === friendId) || (m.senderId === friendId && m.receiverId === user.uid))
@@ -401,6 +489,8 @@
                     setInputText('');
                     setImageUrl('');
                     setShowImageInput(false);
+                    // Stop typing indications immediately
+                    updateOnlineStatus(true, { typingTo: null });
                 } catch(e){}
             };
 
@@ -416,15 +506,21 @@
                 } catch (e) {}
             };
 
+            // Filtering Sidebar displays
             const filteredFriends = myFriends.filter(f => f.displayName.toLowerCase().includes(searchQuery.toLowerCase()) || f.username.toLowerCase().includes(searchQuery.toLowerCase()));
             const filteredGlobalUsers = friendSearchQuery.trim() ? allUsers.filter(u => u.uid !== user?.uid && !myFriends.some(f => f.uid === u.uid) && (u.username.includes(friendSearchQuery.toLowerCase()) || u.displayName.toLowerCase().includes(friendSearchQuery.toLowerCase()))) : [];
 
-            // Loading screen
+            // Compute actual friend online/typing state in active conversation
+            const activeFriendState = useMemo(() => {
+                if (!activeChat) return null;
+                return allUsers.find(u => u.uid === activeChat.uid);
+            }, [allUsers, activeChat]);
+
             if (loading) {
                 return (
                     <div className="flex flex-col items-center justify-center min-h-screen bg-slate-950 text-zinc-100">
                         <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-emerald-500 mb-4"></div>
-                        <h2 className="text-lg font-semibold">Connecting to MyChat Firebase...</h2>
+                        <h2 className="text-lg font-semibold animate-pulse">Syncing Secure Channels...</h2>
                     </div>
                 );
             }
@@ -433,8 +529,11 @@
             if (!user) {
                 return (
                     <div className="flex items-center justify-center min-h-screen bg-slate-950 px-4">
-                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/15 rounded-3xl p-8 shadow-2xl relative">
+                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/15 rounded-3xl p-8 shadow-2xl relative animate-fade-in">
                             <div className="text-center mb-6">
+                                <div className="inline-flex p-3 bg-emerald-500/10 text-emerald-400 rounded-2xl mb-2 animate-bounce-slow">
+                                    <i data-lucide="message-circle" className="w-8 h-8"></i>
+                                </div>
                                 <h1 className="text-3xl font-extrabold text-white tracking-wide">LoopChat</h1>
                                 <p className="text-zinc-400 text-xs mt-1">
                                     {authMode === 'login' ? 'Welcome back! Sign in to continue' : 'Create an account to start chatting'}
@@ -442,14 +541,15 @@
                             </div>
 
                             {authError && (
-                                <div className="p-3 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-xl mb-4 text-center">
-                                    {authError}
+                                <div className="p-3 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-xl mb-4 text-center flex items-center justify-center gap-2">
+                                    <i data-lucide="shield-alert" className="w-4 h-4 flex-shrink-0"></i>
+                                    <span>{authError}</span>
                                 </div>
                             )}
 
                             <form onSubmit={authMode === 'login' ? handleEmailLogin : handleEmailSignup} className="space-y-4">
                                 <div>
-                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Email Address</label>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1 uppercase tracking-wider">Email Address</label>
                                     <input 
                                         type="email" 
                                         placeholder="you@example.com" 
@@ -459,7 +559,7 @@
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Password</label>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1 uppercase tracking-wider">Password</label>
                                     <input 
                                         type="password" 
                                         placeholder="••••••••" 
@@ -471,7 +571,7 @@
 
                                 <button 
                                     type="submit" 
-                                    className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-sm transition tracking-wider uppercase mt-2"
+                                    className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-slate-950 font-bold rounded-xl text-sm transition tracking-wider uppercase mt-2 shadow-lg shadow-emerald-500/10"
                                 >
                                     {authMode === 'login' ? 'Sign In' : 'Register Account'}
                                 </button>
@@ -483,7 +583,7 @@
                                         setAuthMode(authMode === 'login' ? 'signup' : 'login');
                                         setAuthError('');
                                     }}
-                                    className="text-emerald-400 text-xs hover:underline"
+                                    className="text-emerald-400 text-xs hover:underline font-semibold"
                                 >
                                     {authMode === 'login' ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
                                 </button>
@@ -497,7 +597,7 @@
             if (!profile) {
                 return (
                     <div className="flex items-center justify-center min-h-screen bg-slate-950 px-4">
-                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/10 rounded-2xl p-6 shadow-2xl relative">
+                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/10 rounded-2xl p-6 shadow-2xl relative animate-fade-in">
                             <div className="text-center mb-6">
                                 <h1 className="text-2xl font-bold text-white">Create LoopChat Profile</h1>
                                 <p className="text-zinc-400 text-xs mt-1">Setup your public identity before entering rooms</p>
@@ -505,25 +605,25 @@
                             {regError && <div className="p-2.5 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-lg mb-4 text-center">{regError}</div>}
                             <form onSubmit={handleRegisterProfile} className="space-y-4">
                                 <div>
-                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Display Name</label>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1 uppercase tracking-wider">Display Name</label>
                                     <input type="text" placeholder="e.g. Ruwan Silva" value={displayName} onChange={e => setDisplayName(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 text-white" />
                                 </div>
                                 <div>
-                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Unique Username</label>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1 uppercase tracking-wider">Unique Username</label>
                                     <input type="text" placeholder="e.g. ruwan_silva" value={username} onChange={e => setUsername(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 text-white" />
                                 </div>
                                 <div>
-                                    <label className="block text-zinc-300 text-xs font-semibold mb-2">Select Avatar</label>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-2 uppercase tracking-wider">Select Avatar</label>
                                     <div className="grid grid-cols-6 gap-1.5 mb-3">
                                         {AVATARS.map((av, i) => (
-                                            <button key={i} type="button" onClick={() => { setAvatarUrl(av); setCustomAvatar(''); }} className={`rounded-lg overflow-hidden aspect-square border-2 ${avatarUrl === av && !customAvatar ? 'border-emerald-500' : 'border-transparent'}`}>
+                                            <button key={i} type="button" onClick={() => { setAvatarUrl(av); setCustomAvatar(''); }} className={`rounded-lg overflow-hidden aspect-square border-2 transition ${avatarUrl === av && !customAvatar ? 'border-emerald-500 scale-105' : 'border-transparent'}`}>
                                                 <img src={av} className="w-full h-full object-cover" />
                                             </button>
                                         ))}
                                     </div>
-                                    <input type="text" placeholder="Or custom image URL..." value={customAvatar} onChange={e => setCustomAvatar(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none text-white" />
+                                    <input type="text" placeholder="Or custom avatar image URL..." value={customAvatar} onChange={e => setCustomAvatar(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none text-white" />
                                 </div>
-                                <button type="submit" className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-lg text-sm transition">Join Chat</button>
+                                <button type="submit" className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-lg text-sm transition tracking-wide uppercase">Join Chat</button>
                             </form>
                         </div>
                     </div>
@@ -539,48 +639,59 @@
             return (
                 <div className={`flex h-screen overflow-hidden ${themeClass}`}>
                     {toastMsg && (
-                        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-slate-900 border border-emerald-500 text-zinc-100 px-4 py-2 rounded-xl text-xs shadow-xl">
-                            {toastMsg}
+                        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-slate-900 border border-emerald-500 text-zinc-100 px-4 py-2.5 rounded-xl text-xs shadow-2xl flex items-center gap-2 animate-bounce-slow">
+                            <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-ping"></span>
+                            <span>{toastMsg}</span>
                         </div>
                     )}
 
                     {/* Sidebar */}
                     <div className={`w-full md:w-80 flex-shrink-0 flex flex-col border-r ${sidebarClass} ${sidebarOpen ? 'flex' : 'hidden md:flex'}`}>
-                        <div className="p-4 flex items-center justify-between border-b border-zinc-800/20">
-                            <div className="flex items-center gap-2">
-                                <img src={profile.avatarUrl} className="w-9 h-9 rounded-full object-cover border" />
-                                <div>
-                                    <h4 className="font-bold text-xs truncate max-w-[100px]">{profile.displayName}</h4>
-                                    <p className="text-[10px] text-zinc-400">@{profile.username}</p>
+                        <div className="p-4 flex items-center justify-between border-b border-zinc-800/10">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <img src={profile.avatarUrl} className="w-10 h-10 rounded-full object-cover border-2 border-emerald-500" />
+                                <div className="min-w-0">
+                                    <h4 className="font-bold text-xs truncate">{profile.displayName}</h4>
+                                    <p className="text-[10px] text-zinc-400 truncate">@{profile.username}</p>
                                 </div>
                             </div>
                             <div className="flex gap-1">
-                                <button onClick={() => setShowAddFriend(true)} className="p-1.5 text-zinc-400 hover:text-emerald-400"><i data-lucide="user-plus" className="w-4 h-4"></i></button>
-                                <button onClick={() => setShowSettings(true)} className="p-1.5 text-zinc-400 hover:text-emerald-400"><i data-lucide="palette" className="w-4 h-4"></i></button>
-                                <button onClick={() => { updateOnlineStatus(false); signOut(auth); setProfile(null); }} className="p-1.5 text-zinc-400 hover:text-red-400"><i data-lucide="log-out" className="w-4 h-4"></i></button>
+                                <button onClick={() => setShowAddFriend(true)} title="Add Friend" className="p-1.5 text-zinc-400 hover:text-emerald-400 transition hover:bg-zinc-800/10 rounded-lg"><i data-lucide="user-plus" className="w-4 h-4"></i></button>
+                                <button onClick={() => setShowSettings(true)} title="Settings" className="p-1.5 text-zinc-400 hover:text-emerald-400 transition hover:bg-zinc-800/10 rounded-lg"><i data-lucide="palette" className="w-4 h-4"></i></button>
+                                <button onClick={() => { updateOnlineStatus(false); signOut(auth); setProfile(null); }} title="Log out" className="p-1.5 text-zinc-400 hover:text-red-400 transition hover:bg-zinc-800/10 rounded-lg"><i data-lucide="log-out" className="w-4 h-4"></i></button>
                             </div>
                         </div>
 
                         <div className="p-2">
-                            <input type="text" placeholder="Search friends..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-zinc-800/10 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none text-white" />
+                            <div className="relative">
+                                <i data-lucide="search" className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5"></i>
+                                <input type="text" placeholder="Search friends..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-zinc-800/10 border border-zinc-800/50 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:border-emerald-500" />
+                            </div>
                         </div>
 
+                        {/* List of active conversations */}
                         <div className="flex-1 overflow-y-auto">
                             {filteredFriends.map(f => {
                                 const active = activeChat?.uid === f.uid;
                                 const info = getLastMessageInfo(f.uid);
+                                const isTyping = f.typingTo === user.uid;
+
                                 return (
-                                    <button key={f.uid} onClick={() => { setActiveChat(f); setSidebarOpen(false); }} className={`w-full p-3 flex items-center gap-2.5 text-left transition ${active ? 'bg-zinc-800/10 border-l-2 border-emerald-500' : 'hover:bg-zinc-800/5'}`}>
-                                        <div className="relative">
+                                    <button key={f.uid} onClick={() => { setActiveChat(f); setSidebarOpen(false); }} className={`w-full p-3 flex items-center gap-2.5 text-left transition border-b border-zinc-800/10 ${active ? 'bg-zinc-800/10 border-l-4 border-emerald-500' : 'hover:bg-zinc-800/5'}`}>
+                                        <div className="relative flex-shrink-0">
                                             <img src={f.avatarUrl} className="w-10 h-10 rounded-full object-cover" />
-                                            <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-slate-900 rounded-full ${f.isOnline ? 'bg-emerald-400' : 'bg-zinc-500'}`}></span>
+                                            <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-slate-900 rounded-full ${f.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}`}></span>
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex justify-between items-center">
                                                 <h5 className="text-xs font-bold truncate">{f.displayName}</h5>
                                                 <span className="text-[9px] text-zinc-400">{info.time}</span>
                                             </div>
-                                            <p className={`text-[11px] truncate ${info.unread ? 'text-emerald-400 font-semibold' : 'text-zinc-400'}`}>{info.text}</p>
+                                            {isTyping ? (
+                                                <p className="text-[11px] text-emerald-400 font-bold truncate animate-pulse">typing...</p>
+                                            ) : (
+                                                <p className={`text-[11px] truncate ${info.unread ? 'text-emerald-400 font-semibold' : 'text-zinc-400'}`}>{info.text}</p>
+                                            )}
                                         </div>
                                     </button>
                                 );
@@ -588,37 +699,102 @@
                         </div>
                     </div>
 
-                    {/* Chat Area */}
+                    {/* Chat Area Workspce */}
                     <div className={`flex-1 flex flex-col h-full relative ${!sidebarOpen ? 'flex' : 'hidden md:flex'}`}>
                         {activeChat ? (
                             <>
-                                <header className={`p-3 border-b flex items-center justify-between ${headerClass}`}>
-                                    <div className="flex items-center gap-2">
+                                <header className={`p-3 border-b border-zinc-800/20 flex items-center justify-between ${headerClass} z-10 shadow-sm`}>
+                                    <div className="flex items-center gap-2.5 min-w-0">
                                         <button onClick={() => setSidebarOpen(true)} className="md:hidden p-1 text-zinc-400"><i data-lucide="menu" className="w-4 h-4"></i></button>
-                                        <img src={activeChat.avatarUrl} className="w-9 h-9 rounded-full object-cover" />
-                                        <div>
-                                            <h4 className="text-xs font-bold">{activeChat.displayName}</h4>
-                                            <p className="text-[10px] text-zinc-400">{activeChat.isOnline ? 'Online' : 'Offline'}</p>
+                                        
+                                        {/* Avatar and Online State trigger sidebar display */}
+                                        <div onClick={() => setShowFriendProfile(!showFriendProfile)} className="relative flex-shrink-0 cursor-pointer hover:scale-105 transition active:scale-95">
+                                            <img src={activeFriendState?.avatarUrl || activeChat.avatarUrl} className="w-10 h-10 rounded-full object-cover border-2 border-emerald-500/20" />
+                                            <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-slate-900 rounded-full ${activeFriendState?.isOnline ? 'bg-emerald-400' : 'bg-zinc-500'}`}></span>
+                                        </div>
+
+                                        <div onClick={() => setShowFriendProfile(!showFriendProfile)} className="min-w-0 cursor-pointer">
+                                            <h4 className="text-xs font-bold truncate hover:text-emerald-400 transition">{activeFriendState?.displayName || activeChat.displayName}</h4>
+                                            {activeFriendState?.typingTo === user.uid ? (
+                                                <p className="text-[10px] text-emerald-400 font-bold animate-pulse">typing...</p>
+                                            ) : (
+                                                <p className="text-[10px] text-zinc-400 truncate">
+                                                    {activeFriendState?.isOnline ? 'Active Online' : 'Offline'}
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
-                                    <button onClick={() => handleToggleBlock(activeChat.uid)} className="text-xs text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg">Block</button>
+
+                                    <div className="flex items-center gap-1">
+                                        <button onClick={() => setMsgSearchOpen(!msgSearchOpen)} title="Search message" className={`p-1.5 rounded-lg transition ${msgSearchOpen ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800/10'}`}>
+                                            <i data-lucide="search" className="w-4 h-4"></i>
+                                        </button>
+                                        <button onClick={() => setShowFriendProfile(!showFriendProfile)} title="Friend Profile details" className={`p-1.5 rounded-lg transition ${showFriendProfile ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800/10'}`}>
+                                            <i data-lucide="user" className="w-4 h-4"></i>
+                                        </button>
+                                        <button onClick={() => handleToggleBlock(activeChat.uid)} title="Block User" className="p-1.5 text-zinc-400 hover:text-red-400 transition hover:bg-zinc-800/10 rounded-lg">
+                                            <i data-lucide="shield-alert" className="w-4 h-4"></i>
+                                        </button>
+                                    </div>
                                 </header>
 
-                                <div className={`flex-1 overflow-y-auto p-4 space-y-3 ${wallpaperClass}`}>
+                                {/* Message Search Bar (Collapsible / collapsible keyword filter) */}
+                                {msgSearchOpen && (
+                                    <div className="p-2 bg-slate-900 border-b border-zinc-800 flex gap-2 items-center animate-fade-in">
+                                        <i data-lucide="search" className="w-3.5 h-3.5 text-zinc-400"></i>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Search messages in this chat..." 
+                                            value={msgSearchQuery} 
+                                            onChange={e => setMsgSearchQuery(e.target.value)} 
+                                            className="flex-1 bg-slate-950 text-xs px-2.5 py-1.5 rounded-lg border border-zinc-800 focus:outline-none focus:border-emerald-500 text-white" 
+                                        />
+                                        <button onClick={() => { setMsgSearchQuery(''); setMsgSearchOpen(false); }} className="text-zinc-400 hover:text-white text-xs px-2"><i data-lucide="x" className="w-3.5 h-3.5"></i></button>
+                                    </div>
+                                )}
+
+                                {/* Main Messages Scroller Container */}
+                                <div className={`flex-1 overflow-y-auto p-4 space-y-3 relative ${wallpaperClass} transition-all duration-300`}>
+                                    
+                                    {getRelationship(activeChat.uid)?.blockedBy?.length > 0 && (
+                                        <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-center text-xs max-w-sm mx-auto flex items-center justify-center gap-2">
+                                            <i data-lucide="shield-alert" className="w-4 h-4"></i>
+                                            <span>Communication blocked between users.</span>
+                                        </div>
+                                    )}
+
                                     {activeMessages.map(m => {
                                         const isMe = m.senderId === user.uid;
                                         return (
                                             <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group relative`}>
                                                 <div className="relative max-w-[70%]">
-                                                    <div className="absolute -top-6 right-0 opacity-0 group-hover:opacity-100 bg-slate-900 border border-zinc-700/50 rounded-full px-1.5 py-0.5 flex gap-1 z-20 transition">
-                                                        {['👍', '❤️', '😂', '🔥'].map(emoji => (
-                                                            <button key={emoji} onClick={() => handleAddReaction(m.id, emoji)} className="text-xs hover:scale-125 transition">{emoji}</button>
+                                                    {/* Quick Hover Reactions Bar (WhatsApp style) */}
+                                                    <div className="absolute -top-6 right-0 opacity-0 group-hover:opacity-100 bg-slate-900 border border-zinc-700/50 rounded-full px-1.5 py-0.5 flex gap-1 z-20 transition duration-150 shadow-xl">
+                                                        {['👍', '❤️', '😂', '🔥', '👏', '😮'].map(emoji => (
+                                                            <button key={emoji} onClick={() => handleAddReaction(m.id, emoji)} className="text-xs hover:scale-130 transition active:scale-95">{emoji}</button>
                                                         ))}
                                                     </div>
-                                                    <div className={`p-3 rounded-xl text-xs ${isMe ? 'bg-emerald-600 text-white rounded-tr-none' : 'bg-slate-800 text-zinc-100 rounded-tl-none'}`}>
-                                                        {m.imageUrl && <img src={m.imageUrl} className="rounded-lg mb-1 max-h-40 object-cover" />}
-                                                        <p className="whitespace-pre-wrap">{m.text}</p>
-                                                        <span className="text-[8px] opacity-60 block text-right mt-1">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                    
+                                                    {/* Chat Bubble Body */}
+                                                    <div className={`p-3 rounded-2xl text-xs relative shadow-sm ${isMe ? 'bg-emerald-600 text-white rounded-tr-none' : 'bg-slate-800 text-zinc-100 rounded-tl-none'}`}>
+                                                        {m.imageUrl && <img src={m.imageUrl} className="rounded-xl mb-1.5 max-h-40 object-cover border border-zinc-700/20" />}
+                                                        <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                                                        
+                                                        <div className="flex items-center justify-end gap-1 mt-1 opacity-60">
+                                                            <span className="text-[8px] font-mono">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                            {isMe && (
+                                                                m.read ? <i data-lucide="check-check" className="w-3 h-3 text-blue-400"></i> : <i data-lucide="check" className="w-3 h-3 text-zinc-300"></i>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Applied Emoji reactions pill */}
+                                                        {m.reactions && Object.keys(m.reactions).length > 0 && (
+                                                            <div className="absolute -bottom-2 right-2 bg-slate-900 border border-zinc-700/40 px-1 rounded-full text-[10px] flex gap-0.5">
+                                                                {Object.entries(m.reactions).map(([reactionUid, emoji]) => (
+                                                                    <span key={reactionUid} title={reactionUid === user.uid ? 'You' : 'Friend'}>{emoji}</span>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -627,67 +803,155 @@
                                     <div ref={messagesEndRef} />
                                 </div>
 
-                                <footer className={`p-3 border-t ${headerClass}`}>
+                                <footer className={`p-3 border-t border-zinc-800/20 ${headerClass} relative`}>
                                     {showImageInput && (
-                                        <div className="p-2 bg-slate-900 flex gap-2 items-center mb-2 rounded-lg">
-                                            <input type="text" placeholder="Image URL..." value={imageUrl} onChange={e => setImageUrl(e.target.value)} className="flex-1 bg-slate-950 text-xs px-2.5 py-1.5 rounded" />
-                                            <button onClick={() => setShowImageInput(false)} className="text-zinc-400">X</button>
+                                        <div className="p-2 bg-slate-900 flex gap-2 items-center mb-2 rounded-xl border border-zinc-800 animate-fade-in">
+                                            <input type="text" placeholder="Enter absolute Image URL..." value={imageUrl} onChange={e => setImageUrl(e.target.value)} className="flex-1 bg-slate-950 text-xs px-2.5 py-1.5 rounded-lg focus:outline-none" />
+                                            <button onClick={() => setShowImageInput(false)} className="text-zinc-400 hover:text-white"><i data-lucide="x" className="w-4 h-4"></i></button>
                                         </div>
                                     )}
                                     <form onSubmit={handleSendMessage} className="flex gap-2">
-                                        <button type="button" onClick={() => setShowImageInput(!showImageInput)} className="p-2 bg-zinc-800/15 rounded-lg"><i data-lucide="image" className="w-4 h-4"></i></button>
-                                        <input type="text" placeholder="Type a message..." value={inputText} onChange={e => setInputText(e.target.value)} className="flex-1 bg-zinc-800/10 border border-zinc-800 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-                                        <button type="submit" className="p-2 bg-emerald-500 text-slate-950 rounded-xl"><i data-lucide="send" className="w-4 h-4"></i></button>
+                                        <button type="button" onClick={() => setShowImageInput(!showImageInput)} className="p-2.5 bg-zinc-800/15 text-zinc-400 hover:text-emerald-400 rounded-xl hover:bg-zinc-800/30 transition"><i data-lucide="image" className="w-4 h-4"></i></button>
+                                        
+                                        <input 
+                                            type="text" 
+                                            placeholder="Type a message..." 
+                                            value={inputText} 
+                                            onChange={handleTextInputChange} 
+                                            className="flex-1 bg-zinc-800/10 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-emerald-500" 
+                                        />
+                                        
+                                        <button type="submit" className="p-2.5 bg-emerald-500 text-slate-950 rounded-xl hover:bg-emerald-600 transition duration-100 active:scale-95 shadow-md shadow-emerald-500/10">
+                                            <i data-lucide="send" className="w-4 h-4"></i>
+                                        </button>
                                     </form>
                                 </footer>
                             </>
                         ) : (
                             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                                <h2 className="text-xl font-bold">Welcome to LoopChat</h2>
-                                <p className="text-zinc-400 text-xs mt-1">Select a friend to start chatting</p>
+                                <div className="p-4 bg-emerald-500/10 text-emerald-400 rounded-full mb-3 animate-pulse">
+                                    <i data-lucide="message-circle" className="w-10 h-10"></i>
+                                </div>
+                                <h2 className="text-xl font-bold">Welcome to LoopChat Premium</h2>
+                                <p className="text-zinc-400 text-xs mt-1 max-w-sm leading-relaxed">Search friends by username or select a contact conversation to start chatting securely in real-time.</p>
                             </div>
                         )}
                     </div>
 
-                    {/* Add Friend modal */}
-                    {showAddFriend && (
-                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-                            <div className="bg-slate-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 relative">
-                                <button onClick={() => setShowAddFriend(false)} className="absolute top-3 right-3 text-zinc-400">X</button>
-                                <h3 className="font-bold mb-3">Add Friend</h3>
-                                <input type="text" placeholder="Search username..." value={friendSearchQuery} onChange={e => setFriendSearchQuery(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs mb-3 text-white" />
-                                <div className="space-y-2 max-h-40 overflow-y-auto">
-                                    {filteredGlobalUsers.map(u => (
-                                        <div key={u.uid} className="flex justify-between items-center p-2 bg-slate-950 rounded-lg">
-                                            <span className="text-xs font-bold">@{u.username}</span>
-                                            <button onClick={() => handleAddFriend(u)} className="bg-emerald-500 text-slate-950 text-[10px] font-bold px-2.5 py-1 rounded">Connect</button>
-                                        </div>
-                                    ))}
+                    {/* Right-Side slide-out Friend Profile details sidebar (Like WhatsApp/Telegram details view) */}
+                    {showFriendProfile && activeChat && (
+                        <div className="w-80 border-l border-zinc-800 bg-slate-900/80 backdrop-blur-md h-full flex flex-col p-4 animate-slide-in-right z-20">
+                            <div className="flex justify-between items-center pb-4 border-b border-zinc-800/50">
+                                <h3 className="font-bold text-xs uppercase tracking-wider text-emerald-400">Friend Details</h3>
+                                <button onClick={() => setShowFriendProfile(false)} className="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-zinc-800"><i data-lucide="x" className="w-4 h-4"></i></button>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto py-6 flex flex-col items-center text-center space-y-4">
+                                <img src={activeFriendState?.avatarUrl || activeChat.avatarUrl} className="w-28 h-28 rounded-full object-cover border-4 border-emerald-500/20 shadow-xl" />
+                                
+                                <div>
+                                    <h4 className="font-bold text-base">{activeFriendState?.displayName || activeChat.displayName}</h4>
+                                    <p className="text-xs text-emerald-400">@{activeFriendState?.username || activeChat.username}</p>
+                                </div>
+
+                                <div className="w-full text-left bg-slate-950/40 p-3 rounded-xl border border-zinc-800/50 space-y-1">
+                                    <span className="text-[10px] uppercase tracking-wider text-zinc-400 block font-semibold">About / Bio</span>
+                                    <p className="text-xs leading-relaxed text-zinc-100">{activeFriendState?.bio || "Hey there! I am using LoopChat Messenger."}</p>
+                                </div>
+
+                                <div className="w-full text-left bg-slate-950/40 p-3 rounded-xl border border-zinc-800/50 space-y-1">
+                                    <span className="text-[10px] uppercase tracking-wider text-zinc-400 block font-semibold">Member Since</span>
+                                    <p className="text-xs text-zinc-300 font-mono">
+                                        {activeFriendState?.createdAt ? new Date(activeFriendState.createdAt).toLocaleDateString() : 'N/A'}
+                                    </p>
+                                </div>
+
+                                <div className="w-full pt-4 space-y-2">
+                                    <button onClick={() => handleToggleBlock(activeChat.uid)} className="w-full py-2 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2">
+                                        <i data-lucide="shield-alert" className="w-4 h-4"></i>
+                                        <span>
+                                            {getRelationship(activeChat.uid)?.blockedBy?.includes(user?.uid) ? "Unblock User" : "Block User"}
+                                        </span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* Settings Modal */}
-                    {showSettings && (
-                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+                    {/* MODAL 1: Add Friend Modal */}
+                    {showAddFriend && (
+                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 animate-fade-in">
                             <div className="bg-slate-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 relative">
-                                <button onClick={() => setShowSettings(false)} className="absolute top-3 right-3 text-zinc-400">X</button>
-                                <h3 className="font-bold mb-3">Settings</h3>
-                                <div className="space-y-3">
+                                <button onClick={() => setShowAddFriend(false)} className="absolute top-3 right-3 text-zinc-400 hover:text-white"><i data-lucide="x" className="w-4 h-4"></i></button>
+                                <h3 className="font-bold mb-1 text-sm flex items-center gap-2"><i data-lucide="user-plus" className="text-emerald-400 w-4.5 h-4.5"></i> Add Friend by Username</h3>
+                                <p className="text-[10px] text-zinc-400 mb-3">Type any part of their unique matching username</p>
+                                
+                                <input type="text" placeholder="Search username..." value={friendSearchQuery} onChange={e => setFriendSearchQuery(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs mb-3 text-white focus:outline-none focus:border-emerald-500" />
+                                
+                                <div className="space-y-2 max-h-40 overflow-y-auto">
+                                    {filteredGlobalUsers.map(u => (
+                                        <div key={u.uid} className="flex justify-between items-center p-2 bg-slate-950 rounded-lg border border-zinc-800/50">
+                                            <div className="flex items-center gap-2">
+                                                <img src={u.avatarUrl} className="w-7 h-7 rounded-full object-cover" />
+                                                <div>
+                                                    <span className="text-xs font-bold block leading-tight">{u.displayName}</span>
+                                                    <span className="text-[9px] text-zinc-400 block">@{u.username}</span>
+                                                </div>
+                                            </div>
+                                            <button onClick={() => handleAddFriend(u)} className="bg-emerald-500 text-slate-950 text-[10px] font-bold px-2.5 py-1 rounded">Connect</button>
+                                        </div>
+                                    ))}
+                                    {friendSearchQuery.trim() && filteredGlobalUsers.length === 0 && (
+                                        <p className="text-[11px] text-zinc-500 text-center">No matching profiles found.</p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* MODAL 2: Theme Settings, Wallpapers & Profile Details Modification */}
+                    {showSettings && (
+                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 animate-fade-in">
+                            <div className="bg-slate-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 relative">
+                                <button onClick={() => setShowSettings(false)} className="absolute top-3 right-3 text-zinc-400 hover:text-white"><i data-lucide="x" className="w-4 h-4"></i></button>
+                                <h3 className="font-bold mb-3 flex items-center gap-2"><i data-lucide="palette" className="text-emerald-400 w-4.5 h-4.5"></i> LoopChat Settings</h3>
+                                
+                                <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
+                                    
+                                    {/* Edit My Details Profile (Bio, Name, Avatar) */}
+                                    <form onSubmit={handleSaveProfileSettings} className="space-y-2.5 pb-3 border-b border-zinc-800">
+                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block tracking-wider">Modify Profile Identity</span>
+                                        <div>
+                                            <label className="text-[10px] text-zinc-400 block mb-1">Display Name</label>
+                                            <input type="text" value={editDisplayName} onChange={e => setEditDisplayName(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 text-xs px-2 py-1.5 rounded-lg focus:outline-none focus:border-emerald-500" />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-zinc-400 block mb-1">My Bio Status Message</label>
+                                            <input type="text" value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 text-xs px-2 py-1.5 rounded-lg focus:outline-none focus:border-emerald-500" />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-zinc-400 block mb-1">Custom Avatar URL</label>
+                                            <input type="text" value={editAvatar} onChange={e => setEditAvatar(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 text-xs px-2 py-1.5 rounded-lg focus:outline-none focus:border-emerald-500" />
+                                        </div>
+                                        <button type="submit" className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold rounded-lg transition">Save Profile Details</button>
+                                    </form>
+
+                                    {/* App Interface UI mode selector */}
                                     <div>
-                                        <span className="text-xs text-zinc-400 block mb-1">Theme</span>
+                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block tracking-wider mb-1.5">Theme Mode</span>
                                         <div className="flex gap-2">
-                                            <button onClick={() => setCurrentTheme('dark')} className="flex-1 py-1.5 bg-slate-950 text-xs font-bold rounded">Dark</button>
-                                            <button onClick={() => setCurrentTheme('light')} className="flex-1 py-1.5 bg-zinc-200 text-slate-950 text-xs font-bold rounded">Light</button>
+                                            <button onClick={() => setCurrentTheme('dark')} className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${currentTheme === 'dark' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-zinc-400'}`}>Dark</button>
+                                            <button onClick={() => setCurrentTheme('light')} className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${currentTheme === 'light' ? 'bg-zinc-200 text-slate-950' : 'bg-slate-950 text-zinc-400'}`}>Light</button>
                                         </div>
                                     </div>
+
+                                    {/* WhatsApp Chat wallpapers backgrounds selection */}
                                     <div>
-                                        <span className="text-xs text-zinc-400 block mb-1">Wallpaper</span>
+                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block tracking-wider mb-1.5">WhatsApp Wallpaper Backgrounds</span>
                                         {WALLPAPERS.map(w => (
-                                            <button key={w.id} onClick={() => setCurrentWallpaper(w.id)} className="w-full text-left p-1.5 bg-slate-950 text-[10px] rounded mb-1 flex justify-between">
+                                            <button key={w.id} onClick={() => { setCurrentWallpaper(w.id); triggerToast(`${w.name} wallpaper active`); }} className="w-full text-left p-2 bg-slate-950 text-[10px] rounded-lg mb-1 flex justify-between items-center border border-zinc-800 hover:border-emerald-500/50 transition">
                                                 <span>{w.name}</span>
-                                                <div className={`w-6 h-3 rounded ${w.class}`} />
+                                                <div className={`w-8 h-4 rounded border border-zinc-700 ${w.class}`} />
                                             </button>
                                         ))}
                                     </div>
@@ -702,7 +966,7 @@
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(<App />);
 
-        // Initialize Lucide Icons after render
+        // Initialize Lucide Icons dynamically
         setTimeout(() => {
             if (typeof lucide !== 'undefined') {
                 lucide.createIcons();
