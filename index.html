@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoopChat Messenger - Realtime</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    
+    <!-- React and ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel for JSX Compilation in Browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Custom scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-white font-sans antialiased h-screen overflow-hidden">
+    <div id="root" class="h-full w-full"></div>
+
+    <!-- Firebase SDK Imports (v11.6.1 Compatibility - Rule 1 & Rule 3) -->
+    <script type="text/babel" data-type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            createUserWithEmailAndPassword, 
+            signInWithEmailAndPassword, 
+            onAuthStateChanged, 
+            signOut 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            collection, 
+            doc, 
+            setDoc, 
+            updateDoc, 
+            onSnapshot 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Real Firebase Configuration provided by the user
+        const firebaseConfig = {
+            apiKey: "AIzaSyC8dDVrtyDFUAje8swbvZYnI1iwn-eqt9E",
+            authDomain: "mychat-f065a.firebaseapp.com",
+            projectId: "mychat-f065a",
+            storageBucket: "mychat-f065a.firebasestorage.app",
+            messagingSenderId: "661256209738",
+            appId: "1:661256209738:web:2b486efc77ea5a279a2db3"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = 'mychat-production'; // Static App ID to keep collections separated securely (Rule 1)
+
+        // Predefined Avatar URLs
+        const AVATARS = [
+            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80"
+        ];
+
+        // Wallpapers for Chat Screen background
+        const WALLPAPERS = [
+            { id: 'classic', name: 'Teal WhatsApp', class: 'bg-teal-900/10 dark:bg-emerald-950/20' },
+            { id: 'dark-mesh', name: 'Midnight Blue', class: 'bg-slate-900' },
+            { id: 'lavender', name: 'Sweet Lavender', class: 'bg-purple-900/10 dark:bg-purple-950/20' },
+            { id: 'sunset', name: 'Warm Sunset', class: 'bg-amber-500/10 dark:bg-amber-950/20' },
+            { id: 'neutral', name: 'Clean Gray', class: 'bg-zinc-100 dark:bg-zinc-900' }
+        ];
+
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [profile, setProfile] = useState(null);
+            const [loading, setLoading] = useState(true);
+
+            // Auth Screen States
+            const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [authError, setAuthError] = useState('');
+
+            // Profile Reg State
+            const [displayName, setDisplayName] = useState('');
+            const [username, setUsername] = useState('');
+            const [avatarUrl, setAvatarUrl] = useState(AVATARS[0]);
+            const [customAvatar, setCustomAvatar] = useState('');
+            const [regError, setRegError] = useState('');
+
+            // Data Lists
+            const [allUsers, setAllUsers] = useState([]);
+            const [messages, setMessages] = useState([]);
+            const [contacts, setContacts] = useState([]);
+
+            // UI Control States
+            const [activeChat, setActiveChat] = useState(null);
+            const [sidebarOpen, setSidebarOpen] = useState(true);
+            const [currentTheme, setCurrentTheme] = useState('dark');
+            const [currentWallpaper, setCurrentWallpaper] = useState('classic');
+            const [showSettings, setShowSettings] = useState(false);
+            const [showAddFriend, setShowAddFriend] = useState(false);
+            const [toastMsg, setToastMsg] = useState(null);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [friendSearchQuery, setFriendSearchQuery] = useState('');
+
+            // Message Inputs
+            const [inputText, setInputText] = useState('');
+            const [imageUrl, setImageUrl] = useState('');
+            const [showImageInput, setShowImageInput] = useState(false);
+
+            const messagesEndRef = useRef(null);
+
+            const triggerToast = (msg) => {
+                setToastMsg(msg);
+                setTimeout(() => setToastMsg(null), 4000);
+            };
+
+            // Online/Offline status updater helper
+            const updateOnlineStatus = async (isOnline) => {
+                if (!auth.currentUser) return;
+                const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'users', auth.currentUser.uid);
+                try {
+                    await updateDoc(userDocRef, {
+                        isOnline: isOnline,
+                        lastSeen: new Date().toISOString()
+                    });
+                } catch (e) {}
+            };
+
+            // Auth State Observer (Rule 3: Auth Before Queries)
+            useEffect(() => {
+                const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+                    setUser(firebaseUser);
+                    if (!firebaseUser) {
+                        setProfile(null);
+                        setLoading(false);
+                    }
+                });
+                return () => unsub();
+            }, []);
+
+            // Realtime Sync Database Listeners (Rule 1, Rule 2 & Rule 3)
+            useEffect(() => {
+                if (!user) return;
+
+                // Sync Users Collection
+                const usersColl = collection(db, 'artifacts', appId, 'public', 'data', 'users');
+                const unsubUsers = onSnapshot(usersColl, (snapshot) => {
+                    const list = [];
+                    snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    setAllUsers(list);
+
+                    const me = list.find(u => u.uid === user.uid);
+                    if (me) {
+                        setProfile(me);
+                    }
+                    setLoading(false);
+                }, (err) => {
+                    console.error("Firestore user sync failed: ", err);
+                    setLoading(false);
+                });
+
+                // Sync Messages Collection
+                const msgsColl = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+                const unsubMsgs = onSnapshot(msgsColl, (snapshot) => {
+                    const list = [];
+                    snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    setMessages(list);
+                }, (err) => {
+                    console.error("Firestore message sync failed: ", err);
+                });
+
+                // Sync Contacts Relationship Collection
+                const contactsColl = collection(db, 'artifacts', appId, 'public', 'data', 'contacts');
+                const unsubContacts = onSnapshot(contactsColl, (snapshot) => {
+                    const list = [];
+                    snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    setContacts(list);
+                }, (err) => {
+                    console.error("Firestore contact sync failed: ", err);
+                });
+
+                updateOnlineStatus(true);
+                const handleOffline = () => updateOnlineStatus(false);
+                window.addEventListener('beforeunload', handleOffline);
+
+                return () => {
+                    unsubUsers();
+                    unsubMsgs();
+                    unsubContacts();
+                    window.removeEventListener('beforeunload', handleOffline);
+                };
+            }, [user]);
+
+            useEffect(() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [messages, activeChat]);
+
+            // Email Login Process
+            const handleEmailLogin = async (e) => {
+                e.preventDefault();
+                if (!email.trim() || !password.trim()) {
+                    setAuthError("Email and Password are required.");
+                    return;
+                }
+                setLoading(true);
+                setAuthError('');
+                try {
+                    await signInWithEmailAndPassword(auth, email.trim(), password);
+                    triggerToast("Logged in successfully!");
+                } catch (err) {
+                    console.error(err);
+                    setAuthError(err.message.replace("Firebase: ", ""));
+                    setLoading(false);
+                }
+            };
+
+            // Email Signup Process
+            const handleEmailSignup = async (e) => {
+                e.preventDefault();
+                if (!email.trim() || !password.trim()) {
+                    setAuthError("Email and Password are required.");
+                    return;
+                }
+                if (password.length < 6) {
+                    setAuthError("Password must be at least 6 characters.");
+                    return;
+                }
+                setLoading(true);
+                setAuthError('');
+                try {
+                    await createUserWithEmailAndPassword(auth, email.trim(), password);
+                    triggerToast("Account created! Let's set up your profile.");
+                } catch (err) {
+                    console.error(err);
+                    setAuthError(err.message.replace("Firebase: ", ""));
+                    setLoading(false);
+                }
+            };
+
+            // Complete Profile Setup for Registered Users
+            const handleRegisterProfile = async (e) => {
+                e.preventDefault();
+                if (!displayName.trim() || !username.trim()) {
+                    setRegError("All fields are required.");
+                    return;
+                }
+                const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+                if (cleanUser.length < 3) {
+                    setRegError("Username must be at least 3 chars.");
+                    return;
+                }
+                if (allUsers.some(u => u.username === cleanUser)) {
+                    setRegError("Username already taken! Choose another.");
+                    return;
+                }
+
+                const finalAvatar = customAvatar.trim() || avatarUrl;
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', user.uid), {
+                        uid: user.uid,
+                        displayName: displayName.trim(),
+                        username: cleanUser,
+                        avatarUrl: finalAvatar,
+                        isOnline: true,
+                        lastSeen: new Date().toISOString(),
+                        bio: "Using LoopChat Messenger!",
+                        createdAt: new Date().toISOString()
+                    });
+                    triggerToast("Profile created successfully!");
+                } catch (e) {
+                    setRegError("Firestore registration failed. Please try again.");
+                }
+            };
+
+            const getRelationship = (otherUid) => {
+                if (!user) return null;
+                const composite = [user.uid, otherUid].sort().join('_');
+                return contacts.find(c => c.id === composite);
+            };
+
+            const handleAddFriend = async (other) => {
+                const composite = [user.uid, other.uid].sort().join('_');
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'contacts', composite), {
+                        users: [user.uid, other.uid],
+                        status: 'accepted',
+                        blockedBy: []
+                    });
+                    triggerToast(`Connected with @${other.username}`);
+                    setShowAddFriend(false);
+                    setActiveChat(other);
+                } catch(e) {}
+            };
+
+            const handleToggleBlock = async (otherUid) => {
+                const composite = [user.uid, otherUid].sort().join('_');
+                const rel = getRelationship(otherUid);
+                if (!rel) return;
+                let blocked = [...(rel.blockedBy || [])];
+                if (blocked.includes(user.uid)) {
+                    blocked = blocked.filter(id => id !== user.uid);
+                    triggerToast("Unblocked user!");
+                } else {
+                    blocked.push(user.uid);
+                    triggerToast("Blocked user.");
+                }
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'contacts', composite), { blockedBy: blocked });
+            };
+
+            const myFriends = useMemo(() => {
+                if (!user || !profile) return [];
+                return allUsers.filter(u => {
+                    if (u.uid === user.uid) return false;
+                    const r = getRelationship(u.uid);
+                    return r && r.status === 'accepted';
+                });
+            }, [allUsers, contacts, user, profile]);
+
+            const activeMessages = useMemo(() => {
+                if (!user || !activeChat) return [];
+                return messages
+                    .filter(m => (m.senderId === user.uid && m.receiverId === activeChat.uid) || (m.senderId === activeChat.uid && m.receiverId === user.uid))
+                    .sort((a, b) => a.timestamp - b.timestamp);
+            }, [messages, activeChat, user]);
+
+            const getLastMessageInfo = (friendId) => {
+                const ms = messages.filter(m => (m.senderId === user.uid && m.receiverId === friendId) || (m.senderId === friendId && m.receiverId === user.uid))
+                    .sort((a, b) => b.timestamp - a.timestamp);
+                if (ms.length === 0) return { text: "No messages yet", time: "", unread: false };
+                const latest = ms[0];
+                const unreadCount = ms.filter(m => m.senderId === friendId && m.receiverId === user.uid && !m.read).length;
+                return {
+                    text: latest.text || "📷 Attachment",
+                    time: new Date(latest.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    unread: unreadCount > 0,
+                    unreadCount
+                };
+            };
+
+            useEffect(() => {
+                if (!user || !activeChat) return;
+                messages.filter(m => m.senderId === activeChat.uid && m.receiverId === user.uid && !m.read)
+                    .forEach(async (m) => {
+                        try {
+                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'messages', m.id), { read: true });
+                        } catch (err) {}
+                    });
+            }, [messages, activeChat, user]);
+
+            const handleSendMessage = async (e) => {
+                e.preventDefault();
+                if (!inputText.trim() && !imageUrl.trim()) return;
+                const rel = getRelationship(activeChat.uid);
+                if (rel?.blockedBy?.length > 0) {
+                    triggerToast("Block restriction active.");
+                    return;
+                }
+                const mId = crypto.randomUUID();
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'messages', mId), {
+                        id: mId,
+                        senderId: user.uid,
+                        receiverId: activeChat.uid,
+                        text: inputText.trim(),
+                        imageUrl: imageUrl.trim() || null,
+                        timestamp: Date.now(),
+                        read: false,
+                        reactions: {}
+                    });
+                    setInputText('');
+                    setImageUrl('');
+                    setShowImageInput(false);
+                } catch(e){}
+            };
+
+            const handleAddReaction = async (msgId, emoji) => {
+                const msgRef = doc(db, 'artifacts', appId, 'public', 'data', 'messages', msgId);
+                const target = messages.find(m => m.id === msgId);
+                if (!target) return;
+                const rx = { ...(target.reactions || {}) };
+                if (rx[user.uid] === emoji) delete rx[user.uid];
+                else rx[user.uid] = emoji;
+                try {
+                    await updateDoc(msgRef, { reactions: rx });
+                } catch (e) {}
+            };
+
+            const filteredFriends = myFriends.filter(f => f.displayName.toLowerCase().includes(searchQuery.toLowerCase()) || f.username.toLowerCase().includes(searchQuery.toLowerCase()));
+            const filteredGlobalUsers = friendSearchQuery.trim() ? allUsers.filter(u => u.uid !== user?.uid && !myFriends.some(f => f.uid === u.uid) && (u.username.includes(friendSearchQuery.toLowerCase()) || u.displayName.toLowerCase().includes(friendSearchQuery.toLowerCase()))) : [];
+
+            // Loading screen
+            if (loading) {
+                return (
+                    <div className="flex flex-col items-center justify-center min-h-screen bg-slate-950 text-zinc-100">
+                        <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-emerald-500 mb-4"></div>
+                        <h2 className="text-lg font-semibold">Connecting to MyChat Firebase...</h2>
+                    </div>
+                );
+            }
+
+            // --- AUTHENTICATION SCREEN (Login & Signup) ---
+            if (!user) {
+                return (
+                    <div className="flex items-center justify-center min-h-screen bg-slate-950 px-4">
+                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/15 rounded-3xl p-8 shadow-2xl relative">
+                            <div className="text-center mb-6">
+                                <h1 className="text-3xl font-extrabold text-white tracking-wide">LoopChat</h1>
+                                <p className="text-zinc-400 text-xs mt-1">
+                                    {authMode === 'login' ? 'Welcome back! Sign in to continue' : 'Create an account to start chatting'}
+                                </p>
+                            </div>
+
+                            {authError && (
+                                <div className="p-3 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-xl mb-4 text-center">
+                                    {authError}
+                                </div>
+                            )}
+
+                            <form onSubmit={authMode === 'login' ? handleEmailLogin : handleEmailSignup} className="space-y-4">
+                                <div>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Email Address</label>
+                                    <input 
+                                        type="email" 
+                                        placeholder="you@example.com" 
+                                        value={email} 
+                                        onChange={e => setEmail(e.target.value)} 
+                                        className="w-full bg-slate-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 text-white transition" 
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Password</label>
+                                    <input 
+                                        type="password" 
+                                        placeholder="••••••••" 
+                                        value={password} 
+                                        onChange={e => setPassword(e.target.value)} 
+                                        className="w-full bg-slate-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 text-white transition" 
+                                    />
+                                </div>
+
+                                <button 
+                                    type="submit" 
+                                    className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-sm transition tracking-wider uppercase mt-2"
+                                >
+                                    {authMode === 'login' ? 'Sign In' : 'Register Account'}
+                                </button>
+                            </form>
+
+                            <div className="text-center mt-6">
+                                <button 
+                                    onClick={() => {
+                                        setAuthMode(authMode === 'login' ? 'signup' : 'login');
+                                        setAuthError('');
+                                    }}
+                                    className="text-emerald-400 text-xs hover:underline"
+                                >
+                                    {authMode === 'login' ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // --- PROFILE CREATION SCREEN ---
+            if (!profile) {
+                return (
+                    <div className="flex items-center justify-center min-h-screen bg-slate-950 px-4">
+                        <div className="w-full max-w-md bg-slate-900 border border-emerald-500/10 rounded-2xl p-6 shadow-2xl relative">
+                            <div className="text-center mb-6">
+                                <h1 className="text-2xl font-bold text-white">Create LoopChat Profile</h1>
+                                <p className="text-zinc-400 text-xs mt-1">Setup your public identity before entering rooms</p>
+                            </div>
+                            {regError && <div className="p-2.5 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-lg mb-4 text-center">{regError}</div>}
+                            <form onSubmit={handleRegisterProfile} className="space-y-4">
+                                <div>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Display Name</label>
+                                    <input type="text" placeholder="e.g. Ruwan Silva" value={displayName} onChange={e => setDisplayName(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 text-white" />
+                                </div>
+                                <div>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-1">Unique Username</label>
+                                    <input type="text" placeholder="e.g. ruwan_silva" value={username} onChange={e => setUsername(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 text-white" />
+                                </div>
+                                <div>
+                                    <label className="block text-zinc-300 text-xs font-semibold mb-2">Select Avatar</label>
+                                    <div className="grid grid-cols-6 gap-1.5 mb-3">
+                                        {AVATARS.map((av, i) => (
+                                            <button key={i} type="button" onClick={() => { setAvatarUrl(av); setCustomAvatar(''); }} className={`rounded-lg overflow-hidden aspect-square border-2 ${avatarUrl === av && !customAvatar ? 'border-emerald-500' : 'border-transparent'}`}>
+                                                <img src={av} className="w-full h-full object-cover" />
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input type="text" placeholder="Or custom image URL..." value={customAvatar} onChange={e => setCustomAvatar(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none text-white" />
+                                </div>
+                                <button type="submit" className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-lg text-sm transition">Join Chat</button>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+
+            const isDark = currentTheme === 'dark';
+            const themeClass = isDark ? 'bg-slate-950 text-white' : 'bg-zinc-50 text-slate-900';
+            const sidebarClass = isDark ? 'bg-slate-900 border-zinc-800' : 'bg-white border-zinc-200';
+            const headerClass = isDark ? 'bg-slate-900/80' : 'bg-white/80';
+            const wallpaperClass = WALLPAPERS.find(w => w.id === currentWallpaper)?.class || 'bg-slate-900';
+
+            return (
+                <div className={`flex h-screen overflow-hidden ${themeClass}`}>
+                    {toastMsg && (
+                        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-slate-900 border border-emerald-500 text-zinc-100 px-4 py-2 rounded-xl text-xs shadow-xl">
+                            {toastMsg}
+                        </div>
+                    )}
+
+                    {/* Sidebar */}
+                    <div className={`w-full md:w-80 flex-shrink-0 flex flex-col border-r ${sidebarClass} ${sidebarOpen ? 'flex' : 'hidden md:flex'}`}>
+                        <div className="p-4 flex items-center justify-between border-b border-zinc-800/20">
+                            <div className="flex items-center gap-2">
+                                <img src={profile.avatarUrl} className="w-9 h-9 rounded-full object-cover border" />
+                                <div>
+                                    <h4 className="font-bold text-xs truncate max-w-[100px]">{profile.displayName}</h4>
+                                    <p className="text-[10px] text-zinc-400">@{profile.username}</p>
+                                </div>
+                            </div>
+                            <div className="flex gap-1">
+                                <button onClick={() => setShowAddFriend(true)} className="p-1.5 text-zinc-400 hover:text-emerald-400"><i data-lucide="user-plus" className="w-4 h-4"></i></button>
+                                <button onClick={() => setShowSettings(true)} className="p-1.5 text-zinc-400 hover:text-emerald-400"><i data-lucide="palette" className="w-4 h-4"></i></button>
+                                <button onClick={() => { updateOnlineStatus(false); signOut(auth); setProfile(null); }} className="p-1.5 text-zinc-400 hover:text-red-400"><i data-lucide="log-out" className="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+
+                        <div className="p-2">
+                            <input type="text" placeholder="Search friends..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-zinc-800/10 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none text-white" />
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto">
+                            {filteredFriends.map(f => {
+                                const active = activeChat?.uid === f.uid;
+                                const info = getLastMessageInfo(f.uid);
+                                return (
+                                    <button key={f.uid} onClick={() => { setActiveChat(f); setSidebarOpen(false); }} className={`w-full p-3 flex items-center gap-2.5 text-left transition ${active ? 'bg-zinc-800/10 border-l-2 border-emerald-500' : 'hover:bg-zinc-800/5'}`}>
+                                        <div className="relative">
+                                            <img src={f.avatarUrl} className="w-10 h-10 rounded-full object-cover" />
+                                            <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-slate-900 rounded-full ${f.isOnline ? 'bg-emerald-400' : 'bg-zinc-500'}`}></span>
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex justify-between items-center">
+                                                <h5 className="text-xs font-bold truncate">{f.displayName}</h5>
+                                                <span className="text-[9px] text-zinc-400">{info.time}</span>
+                                            </div>
+                                            <p className={`text-[11px] truncate ${info.unread ? 'text-emerald-400 font-semibold' : 'text-zinc-400'}`}>{info.text}</p>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Chat Area */}
+                    <div className={`flex-1 flex flex-col h-full relative ${!sidebarOpen ? 'flex' : 'hidden md:flex'}`}>
+                        {activeChat ? (
+                            <>
+                                <header className={`p-3 border-b flex items-center justify-between ${headerClass}`}>
+                                    <div className="flex items-center gap-2">
+                                        <button onClick={() => setSidebarOpen(true)} className="md:hidden p-1 text-zinc-400"><i data-lucide="menu" className="w-4 h-4"></i></button>
+                                        <img src={activeChat.avatarUrl} className="w-9 h-9 rounded-full object-cover" />
+                                        <div>
+                                            <h4 className="text-xs font-bold">{activeChat.displayName}</h4>
+                                            <p className="text-[10px] text-zinc-400">{activeChat.isOnline ? 'Online' : 'Offline'}</p>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => handleToggleBlock(activeChat.uid)} className="text-xs text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg">Block</button>
+                                </header>
+
+                                <div className={`flex-1 overflow-y-auto p-4 space-y-3 ${wallpaperClass}`}>
+                                    {activeMessages.map(m => {
+                                        const isMe = m.senderId === user.uid;
+                                        return (
+                                            <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group relative`}>
+                                                <div className="relative max-w-[70%]">
+                                                    <div className="absolute -top-6 right-0 opacity-0 group-hover:opacity-100 bg-slate-900 border border-zinc-700/50 rounded-full px-1.5 py-0.5 flex gap-1 z-20 transition">
+                                                        {['👍', '❤️', '😂', '🔥'].map(emoji => (
+                                                            <button key={emoji} onClick={() => handleAddReaction(m.id, emoji)} className="text-xs hover:scale-125 transition">{emoji}</button>
+                                                        ))}
+                                                    </div>
+                                                    <div className={`p-3 rounded-xl text-xs ${isMe ? 'bg-emerald-600 text-white rounded-tr-none' : 'bg-slate-800 text-zinc-100 rounded-tl-none'}`}>
+                                                        {m.imageUrl && <img src={m.imageUrl} className="rounded-lg mb-1 max-h-40 object-cover" />}
+                                                        <p className="whitespace-pre-wrap">{m.text}</p>
+                                                        <span className="text-[8px] opacity-60 block text-right mt-1">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    <div ref={messagesEndRef} />
+                                </div>
+
+                                <footer className={`p-3 border-t ${headerClass}`}>
+                                    {showImageInput && (
+                                        <div className="p-2 bg-slate-900 flex gap-2 items-center mb-2 rounded-lg">
+                                            <input type="text" placeholder="Image URL..." value={imageUrl} onChange={e => setImageUrl(e.target.value)} className="flex-1 bg-slate-950 text-xs px-2.5 py-1.5 rounded" />
+                                            <button onClick={() => setShowImageInput(false)} className="text-zinc-400">X</button>
+                                        </div>
+                                    )}
+                                    <form onSubmit={handleSendMessage} className="flex gap-2">
+                                        <button type="button" onClick={() => setShowImageInput(!showImageInput)} className="p-2 bg-zinc-800/15 rounded-lg"><i data-lucide="image" className="w-4 h-4"></i></button>
+                                        <input type="text" placeholder="Type a message..." value={inputText} onChange={e => setInputText(e.target.value)} className="flex-1 bg-zinc-800/10 border border-zinc-800 rounded-xl px-3 py-2 text-xs focus:outline-none" />
+                                        <button type="submit" className="p-2 bg-emerald-500 text-slate-950 rounded-xl"><i data-lucide="send" className="w-4 h-4"></i></button>
+                                    </form>
+                                </footer>
+                            </>
+                        ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                                <h2 className="text-xl font-bold">Welcome to LoopChat</h2>
+                                <p className="text-zinc-400 text-xs mt-1">Select a friend to start chatting</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Add Friend modal */}
+                    {showAddFriend && (
+                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+                            <div className="bg-slate-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 relative">
+                                <button onClick={() => setShowAddFriend(false)} className="absolute top-3 right-3 text-zinc-400">X</button>
+                                <h3 className="font-bold mb-3">Add Friend</h3>
+                                <input type="text" placeholder="Search username..." value={friendSearchQuery} onChange={e => setFriendSearchQuery(e.target.value)} className="w-full bg-slate-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs mb-3 text-white" />
+                                <div className="space-y-2 max-h-40 overflow-y-auto">
+                                    {filteredGlobalUsers.map(u => (
+                                        <div key={u.uid} className="flex justify-between items-center p-2 bg-slate-950 rounded-lg">
+                                            <span className="text-xs font-bold">@{u.username}</span>
+                                            <button onClick={() => handleAddFriend(u)} className="bg-emerald-500 text-slate-950 text-[10px] font-bold px-2.5 py-1 rounded">Connect</button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Settings Modal */}
+                    {showSettings && (
+                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+                            <div className="bg-slate-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 relative">
+                                <button onClick={() => setShowSettings(false)} className="absolute top-3 right-3 text-zinc-400">X</button>
+                                <h3 className="font-bold mb-3">Settings</h3>
+                                <div className="space-y-3">
+                                    <div>
+                                        <span className="text-xs text-zinc-400 block mb-1">Theme</span>
+                                        <div className="flex gap-2">
+                                            <button onClick={() => setCurrentTheme('dark')} className="flex-1 py-1.5 bg-slate-950 text-xs font-bold rounded">Dark</button>
+                                            <button onClick={() => setCurrentTheme('light')} className="flex-1 py-1.5 bg-zinc-200 text-slate-950 text-xs font-bold rounded">Light</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-zinc-400 block mb-1">Wallpaper</span>
+                                        {WALLPAPERS.map(w => (
+                                            <button key={w.id} onClick={() => setCurrentWallpaper(w.id)} className="w-full text-left p-1.5 bg-slate-950 text-[10px] rounded mb-1 flex justify-between">
+                                                <span>{w.name}</span>
+                                                <div className={`w-6 h-3 rounded ${w.class}`} />
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+        // Initialize Lucide Icons after render
+        setTimeout(() => {
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }, 1000);
+    </script>
+</body>
+</html>
